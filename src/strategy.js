@@ -114,7 +114,7 @@ export class QuarterBalanceStrategy {
 
   recordResult(won) {
     if (won) {
-      this.balance    += this.lastBet;
+      this.balance    += this.lastBet * (this.cashOutAt - 1);
       this.consecWins += 1;
     } else {
       this.balance    = Math.max(0, this.balance - this.lastBet);
@@ -126,5 +126,41 @@ export class QuarterBalanceStrategy {
 
   stop() {
     clearTimeout(this._timer);
+  }
+}
+
+export class FifthBalanceStrategy extends QuarterBalanceStrategy {
+  startTimer(onWindow) {
+    this._onWindow = onWindow;
+    this.windowReady = true;
+    this.betThisWindow = false;
+  }
+
+  recordBet(amount) {
+    super.recordBet(amount);
+    this._lastBetAt = Date.now();
+  }
+
+  computeBet() {
+    return Math.floor(Math.max(this.balance, 0) / 5 * 100) / 100;
+  }
+
+  _scheduleNext() {
+    clearTimeout(this._timer);
+    if (!this._lastBetAt) return;
+
+    const intervalMs = 5 * 60 * 1000;
+    const delay = Math.max(0, intervalMs - (Date.now() - this._lastBetAt));
+    this._timer = setTimeout(() => {
+      this.windowReady = true;
+      this.betThisWindow = false;
+      this._onWindow?.();
+    }, delay);
+
+    const fireAt = new Date(Date.now() + delay);
+    const hh = String(fireAt.getHours()).padStart(2, '0');
+    const mm = String(fireAt.getMinutes()).padStart(2, '0');
+    const ss = String(fireAt.getSeconds()).padStart(2, '0');
+    console.log(`[FB] Next window at ${hh}:${mm}:${ss} (in ${(delay / 1000).toFixed(1)}s)`);
   }
 }

@@ -247,10 +247,10 @@ export class TelegramController {
       `<b>Session PnL:</b> NGN ${fmt(this.bot.sessionPnl)}`,
       `<b>Last bet:</b> NGN ${fmt(this.bot.lastBetAmount)}`,
     ];
-    if (this.bot.strategyName === 'quarter-balance' && this.bot.qbStrat) {
-      lines.push(`<b>Tracked balance:</b> NGN ${fmt(this.bot.qbStrat.balance)}`);
-      lines.push(`<b>Win streak:</b> ${this.bot.qbStrat.consecWins}`);
-      lines.push(`<b>Next bet:</b> NGN ${fmt(this.bot.qbStrat.computeBet())}`);
+    if (this.bot.balanceStrat) {
+      lines.push(`<b>Tracked balance:</b> NGN ${fmt(this.bot.balanceStrat.balance)}`);
+      lines.push(`<b>Win streak:</b> ${this.bot.balanceStrat.consecWins}`);
+      lines.push(`<b>Next bet:</b> NGN ${fmt(this.bot.balanceStrat.computeBet())}`);
     }
     await this.send(lines.join('\n'));
   }
@@ -267,9 +267,9 @@ export class TelegramController {
 
   async _cmdStrategy(args) {
     // /strategy <name> [baseBet] [multiplier] [maxBet]
-    // /strategy quarter-balance [intervalMinutes]
+    // /strategy quarter-balance | fifth-balance
     const name = args[0]?.toLowerCase();
-    const valid = ['quarter-balance', 'fixed', 'martingale', 'anti-martingale', 'fibonacci', 'labouchere'];
+    const valid = ['quarter-balance', 'fifth-balance', 'fixed', 'martingale', 'anti-martingale', 'fibonacci', 'labouchere'];
 
     if (!name || !valid.includes(name)) {
       return this.send(
@@ -277,7 +277,8 @@ export class TelegramController {
         `Available strategies:\n` +
         valid.map(s => `  • <code>${s}</code>`).join('\n') + '\n\n' +
         `Examples:\n` +
-        `  /strategy quarter-balance 5\n` +
+        `  /strategy quarter-balance\n` +
+        `  /strategy fifth-balance\n` +
         `  /strategy fixed 200\n` +
         `  /strategy martingale 100 2 5000`
       );
@@ -287,9 +288,13 @@ export class TelegramController {
     if (wasRunning) this.bot.stop();
 
     try {
-      if (name === 'quarter-balance') {
+      if (name === 'quarter-balance' || name === 'fifth-balance') {
         this.bot.updateStrategy({ type: name });
-        await this.send(`✅ Strategy set to <b>quarter-balance</b>\nBets at every 5-minute clock slot (:00 :05 :10 …)`);
+        const share = name === 'fifth-balance' ? '⅕' : '¼';
+        const timing = name === 'fifth-balance'
+          ? 'at least 5 minutes after the previous bet'
+          : 'at every 5-minute clock slot (:00 :05 :10 …)';
+        await this.send(`✅ Strategy set to <b>${name}</b>\nBets ${share} of tracked balance ${timing}`);
       } else {
         const baseBet    = parseFloat(args[1] ?? process.env.BASE_BET ?? '100');
         const multiplier = parseFloat(args[2] ?? process.env.MULTIPLIER ?? '2');
@@ -318,7 +323,7 @@ export class TelegramController {
       return this.send('Usage: /cashout <multiplier>\nExample: /cashout 1.50');
     }
     this.bot.cashOutAt = mult;
-    if (this.bot.qbStrat) this.bot.qbStrat.cashOutAt = mult;
+    if (this.bot.balanceStrat) this.bot.balanceStrat.cashOutAt = mult;
     await this.send(`✅ Auto cash-out set to <b>${mult}×</b>`);
   }
 
@@ -364,7 +369,7 @@ export class TelegramController {
       `<b>Strategy</b>\n` +
       `/strategy &lt;name&gt; [params] — switch strategy\n` +
       `/cashout &lt;mult&gt; — change cash-out target\n\n` +
-      `<b>Strategies:</b>\nquarter-balance, fixed, martingale,\nanti-martingale, fibonacci, labouchere`
+      `<b>Strategies:</b>\nquarter-balance, fifth-balance, fixed,\nmartingale, anti-martingale, fibonacci, labouchere`
     );
   }
 }

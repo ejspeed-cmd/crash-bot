@@ -52,7 +52,7 @@ if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
 
   // Forward round results to Telegram
   bot.onResult = async ({ won, pnl, rate, roundsPlayed, sessionPnl }) => {
-    const isQB = bot.strategyName === 'quarter-balance';
+    const isBalanceStrategy = Boolean(bot.balanceStrat);
     const lines = [
       `${won ? '✅ WIN' : '❌ LOSS'} @ ${rate?.toFixed(2) ?? '?'}x`,
       `Bet: NGN ${bot.lastBetAmount.toFixed(2)}`,
@@ -60,9 +60,9 @@ if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
       `Session PnL: NGN ${sessionPnl.toFixed(2)}`,
       `Rounds: ${roundsPlayed}`,
     ];
-    if (isQB && bot.qbStrat) {
-      lines.push(`Balance: NGN ${bot.qbStrat.balance.toFixed(2)}`);
-      lines.push(`Next bet: NGN ${bot.qbStrat.computeBet().toFixed(2)}`);
+    if (isBalanceStrategy && bot.balanceStrat) {
+      lines.push(`Balance: NGN ${bot.balanceStrat.balance.toFixed(2)}`);
+      lines.push(`Next bet: NGN ${bot.balanceStrat.computeBet().toFixed(2)}`);
     }
     await tg.send(lines.join('\n'));
   };

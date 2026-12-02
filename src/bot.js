@@ -7,7 +7,7 @@
 
 import { loadCookies, getBalance, validateCookies } from './auth.js';
 import { CrashSocket }                         from './socket.js';
-import { createStrategy, QuarterBalanceStrategy } from './strategy.js';
+import { createStrategy, FifthBalanceStrategy, QuarterBalanceStrategy } from './strategy.js';
 import { log }                                 from './notify.js';
 
 export class BotController {
@@ -19,7 +19,7 @@ export class BotController {
     this.running       = false;
     this.cookie        = null;
     this.socket        = null;
-    this.qbStrat       = null;
+    this.balanceStrat  = null;
     this.genStrat      = null;
     this.strategyName  = config.strategy ?? 'quarter-balance';
     this.cashOutAt     = parseFloat(config.cashOutAt ?? '2.0');
@@ -77,8 +77,8 @@ export class BotController {
     }
 
     // Start QB timer
-    if (this.strategyName === 'quarter-balance') {
-      this.qbStrat.startTimer(() => this._onQbWindow());
+    if (this.balanceStrat) {
+      this.balanceStrat.startTimer(() => this._onBalanceWindow());
     }
 
     // Periodic cookie health check every 30 minutes
@@ -89,7 +89,7 @@ export class BotController {
 
   stop() {
     this.running = false;
-    this.qbStrat?.stop();
+    this.balanceStrat?.stop();
     clearInterval(this._cookieWatcher);
     log('[bot] Stopped (socket stays connected)');
   }
@@ -131,20 +131,21 @@ export class BotController {
   _buildStrategy(currentBalance) {
     const c = this._stratConfig;
 
-    if (c.type === 'quarter-balance') {
-      this.qbStrat  = new QuarterBalanceStrategy({
+    if (c.type === 'quarter-balance' || c.type === 'fifth-balance') {
+      const Strategy = c.type === 'fifth-balance' ? FifthBalanceStrategy : QuarterBalanceStrategy;
+      this.balanceStrat = new Strategy({
         startingBalance: currentBalance,
         cashOutAt:       this.cashOutAt,
       });
       this.genStrat = null;
     } else {
+      this.balanceStrat = null;
       this.genStrat = createStrategy({
         type:       c.type,
         baseBet:    c.baseBet,
         multiplier: c.multiplier,
         maxBet:     c.maxBet,
       });
-      this.qbStrat  = null;
     }
 
     this.strategyName = c.type;
@@ -156,17 +157,17 @@ export class BotController {
       cookie: this.cookie,
 
       onRoundState: ({ gameId }) => {
-        const wr = this.qbStrat?.windowReady;
-        const bw = this.qbStrat?.betThisWindow;
+        const wr = this.balanceStrat?.windowReady;
+        const bw = this.balanceStrat?.betThisWindow;
         log(`[round] pr gameId=${gameId} running=${this.running} pendingBet=${this.pendingBet} windowReady=${wr} betThisWindow=${bw}`);
         this.pendingBet       = false;
         this.pendingBetGameId = 0;
 
         if (!this.running) return;
 
-        if (this.strategyName === 'quarter-balance') {
-          if (this.qbStrat?.windowReady && !this.qbStrat?.betThisWindow) {
-            this._placeQbBet();
+        if (this.balanceStrat) {
+          if (this.balanceStrat.windowReady && !this.balanceStrat.betThisWindow) {
+            this._placeBalanceBet();
           } else {
             log(`[round] skipping bet — windowReady=${wr} betThisWindow=${bw}`);
           }
@@ -201,9 +202,9 @@ export class BotController {
 
         log(`[round] ${won ? 'WIN' : 'LOSS'} | bet=${this.lastBetAmount} rate=${rate}x pnl=${pnl.toFixed(2)}`);
 
-        if (this.strategyName === 'quarter-balance' && this.qbStrat) {
-          const state = this.qbStrat.recordResult(won);
-          log(`[QB] balance=${state.balance.toFixed(2)} streak=${state.consecWins}`);
+        if (this.balanceStrat) {
+          const state = this.balanceStrat.recordResult(won);
+          log(`[balance] balance=${state.balance.toFixed(2)} streak=${state.consecWins}`);
         } else if (this.genStrat) {
           this.lastBetAmount = this.genStrat.nextBet(won);
         }
@@ -221,24 +222,24 @@ export class BotController {
     });
   }
 
-  _onQbWindow() {
+  _onBalanceWindow() {
     if (!this.running) return;
-    log('[QB] Window fired — reconnecting for fresh token');
+    log('[balance] Window fired — reconnecting for fresh token');
     // Always reconnect before betting. The socket may be alive but the
     // server-side session token expires after a few minutes of inactivity.
     // windowReady stays true; onRoundState will place the bet on the next pr.
     this.socket?.forceReconnect();
   }
 
-  _placeQbBet() {
-    log(`[QB] _placeQbBet called — betThisWindow=${this.qbStrat?.betThisWindow} windowReady=${this.qbStrat?.windowReady} phase=${this.socket?.phase}`);
-    if (!this.qbStrat || this.qbStrat.betThisWindow) return;
-    const amount = this.qbStrat.computeBet();
-    if (amount <= 0) { log('[QB] balance zero — skipping'); return; }
+  _placeBalanceBet() {
+    log(`[balance] _placeBalanceBet called — betThisWindow=${this.balanceStrat?.betThisWindow} windowReady=${this.balanceStrat?.windowReady} phase=${this.socket?.phase}`);
+    if (!this.balanceStrat || this.balanceStrat.betThisWindow) return;
+    const amount = this.balanceStrat.computeBet();
+    if (amount <= 0) { log('[balance] balance too low — skipping'); return; }
 
     const placed = this.socket.placeBet({ amount, cashOutMultiplier: this.cashOutAt });
     if (placed) {
-      this.qbStrat.recordBet(amount);
+      this.balanceStrat.recordBet(amount);
       this.lastBetAmount  = amount;
       this.pendingBet     = true;
       this.pendingBetGameId = this.socket.gameId;

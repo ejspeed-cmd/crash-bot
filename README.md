@@ -16,6 +16,7 @@ npm start
 | Strategy | Description |
 |---|---|
 | `quarter-balance` | Bets ¼ of balance every N minutes, auto cash-out at 2× |
+| `fifth-balance` | Bets ⅕ of tracked balance, at least 5 minutes after the previous bet |
 | `fixed` | Same bet every round |
 | `martingale` | Doubles on loss, resets on win |
 | `anti-martingale` | Doubles on win, resets on loss |
@@ -42,7 +43,8 @@ The bot is fully controlled from Telegram once `TELEGRAM_BOT_TOKEN` and `TELEGRA
 ### Strategy examples via Telegram
 
 ```
-/strategy quarter-balance 5       — ¼ balance every 5 min
+/strategy quarter-balance         — ¼ balance every 5 min
+/strategy fifth-balance           — ⅕ balance, at least 5 min between bets
 /strategy fixed 200               — NGN 200 every round
 /strategy martingale 100 2 5000   — base=100, 2× on loss, max=5000
 /strategy fibonacci 50            — Fibonacci starting at NGN 50
