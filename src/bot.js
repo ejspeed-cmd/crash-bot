@@ -9,10 +9,13 @@ import { loadCookies, getBalance, validateCookies } from './auth.js';
 import { CrashSocket }                         from './socket.js';
 import { createStrategy, FifthBalanceStrategy, QuarterBalanceStrategy } from './strategy.js';
 import { log }                                 from './notify.js';
+import { assertLiveBettingEnabled }             from './safety.js';
 
 export class BotController {
   constructor(config) {
     this.email      = config.email;
+    this.mode = config.mode ?? 'disabled';
+    this.allowLiveBets = config.allowLiveBets === true;
     this.password   = config.password;
 
     // Runtime state
@@ -45,6 +48,7 @@ export class BotController {
   // ── Public API ──────────────────────────────────────────────────────────────
 
   async start() {
+    assertLiveBettingEnabled({ mode: this.mode, allowLiveBets: this.allowLiveBets });
     if (this.running) throw new Error('Already running');
 
     // Load cookies from session file
@@ -155,6 +159,7 @@ export class BotController {
   _buildSocket() {
     return new CrashSocket({
       cookie: this.cookie,
+      allowLiveBets: this.allowLiveBets,
 
       onRoundState: ({ gameId }) => {
         const wr = this.balanceStrat?.windowReady;
