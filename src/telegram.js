@@ -269,7 +269,7 @@ export class TelegramController {
     // /strategy <name> [baseBet] [multiplier] [maxBet]
     // /strategy quarter-balance | fifth-balance
     const name = args[0]?.toLowerCase();
-    const valid = ['quarter-balance', 'fifth-balance', 'fixed', 'martingale', 'anti-martingale', 'fibonacci', 'labouchere'];
+    const valid = ['quarter-balance', 'fifth-balance', 'capped-recovery', 'fixed', 'martingale', 'anti-martingale', 'fibonacci', 'labouchere'];
 
     if (!name || !valid.includes(name)) {
       return this.send(
@@ -280,7 +280,8 @@ export class TelegramController {
         `  /strategy quarter-balance\n` +
         `  /strategy fifth-balance\n` +
         `  /strategy fixed 200\n` +
-        `  /strategy martingale 100 2 5000`
+        `  /strategy martingale 100 2 5000\n` +
+        `  /strategy capped-recovery 100 2 5000 3`
       );
     }
 
@@ -299,12 +300,17 @@ export class TelegramController {
         const baseBet    = parseFloat(args[1] ?? process.env.BASE_BET ?? '100');
         const multiplier = parseFloat(args[2] ?? process.env.MULTIPLIER ?? '2');
         const maxBet     = parseFloat(args[3] ?? process.env.MAX_BET ?? '50000');
-        this.bot.updateStrategy({ type: name, baseBet, multiplier, maxBet });
+        const maxConsecutiveLosses = parseInt(
+          args[4] ?? process.env.MAX_CONSECUTIVE_LOSSES ?? '3',
+          10,
+        );
+        this.bot.updateStrategy({ type: name, baseBet, multiplier, maxBet, maxConsecutiveLosses });
         await this.send(
           `✅ Strategy set to <b>${name}</b>\n` +
           `Base bet: NGN ${fmt(baseBet)}\n` +
           `Multiplier: ${multiplier}×\n` +
-          `Max bet: NGN ${fmt(maxBet)}`
+          `Max bet: NGN ${fmt(maxBet)}\n` +
+          (name === 'capped-recovery' ? `Loss-run cap: ${maxConsecutiveLosses}\n` : '')
         );
       }
 
@@ -369,7 +375,7 @@ export class TelegramController {
       `<b>Strategy</b>\n` +
       `/strategy &lt;name&gt; [params] — switch strategy\n` +
       `/cashout &lt;mult&gt; — change cash-out target\n\n` +
-      `<b>Strategies:</b>\nquarter-balance, fifth-balance, fixed,\nmartingale, anti-martingale, fibonacci, labouchere`
+      `<b>Strategies:</b>\nquarter-balance, fifth-balance, capped-recovery, fixed,\nmartingale, anti-martingale, fibonacci, labouchere`
     );
   }
 }

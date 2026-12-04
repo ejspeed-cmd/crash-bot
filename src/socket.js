@@ -21,8 +21,9 @@ const BASE_DELAY    = 2000;
 const MAX_DELAY     = 30000;
 
 export class CrashSocket {
-  constructor({ cookie, onRoundState, onRoundStart, onRoundEnd, onBetConfirmed, onProgress }) {
+  constructor({ cookie, zeroStakeOnly = false, onRoundState, onRoundStart, onRoundEnd, onBetConfirmed, onProgress }) {
     this.cookie         = cookie;
+    this.zeroStakeOnly  = Boolean(zeroStakeOnly);
     this.onRoundState   = onRoundState;
     this.onRoundStart   = onRoundStart;
     this.onRoundEnd     = onRoundEnd;
@@ -218,6 +219,12 @@ export class CrashSocket {
   }
 
   placeBet({ amount, currency = 'NGNFIAT', cashOutMultiplier = 2.0 }) {
+    // Final safety barrier: in zero-stake mode no bet frame is ever sent,
+    // regardless of what a strategy or caller asks for.
+    if (this.zeroStakeOnly) {
+      log(`[ws] ZERO_STAKE_ONLY — blocked live bet of ${amount} ${currency}; no frame sent`);
+      return false;
+    }
     if (this.ws?.readyState !== WebSocket.OPEN) {
       log('[ws] Cannot place bet — not connected');
       return false;

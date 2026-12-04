@@ -1,0 +1,79 @@
+{
+  "meta": {
+    "seed": 20261204,
+    "rounds": 100000,
+    "houseEdge": 0.01,
+    "cashOutAt": 2,
+    "startingBankroll": 1000000,
+    "stakeMode": "local-simulation",
+    "networkAccess": false,
+    "generator": "mulberry32 + independent crash distribution"
+  },
+  "parameters": {
+    "baseBet": 100,
+    "multiplier": 2,
+    "maxBet": 50000,
+    "maxConsecutiveLosses": 3
+  },
+  "baseline": {
+    "name": "flat-fixed",
+    "params": {
+      "baseBet": 100,
+      "cashOutAt": 2
+    },
+    "datasetRounds": 100000,
+    "startingBankroll": 1000000,
+    "bets": 100000,
+    "wins": 49329,
+    "losses": 50671,
+    "skippedRounds": 0,
+    "winRate": 0.49329,
+    "totalStaked": 10000000,
+    "netPnl": -134200,
+    "roi": -0.01342,
+    "endingBankroll": 865800,
+    "maxDrawdown": 148500,
+    "maxDrawdownPct": 0.14743844320889596,
+    "longestLossStreak": 15,
+    "longestWinStreak": 17,
+    "maxStake": 100,
+    "averageStake": 100,
+    "busted": false,
+    "bustRound": null
+  },
+  "strategy": {
+    "name": "capped-recovery",
+    "params": {
+      "baseBet": 100,
+      "multiplier": 2,
+      "maxBet": 50000,
+      "maxConsecutiveLosses": 3,
+      "cashOutAt": 2
+    },
+    "datasetRounds": 100000,
+    "startingBankroll": 1000000,
+    "bets": 100000,
+    "wins": 49329,
+    "losses": 50671,
+    "skippedRounds": 0,
+    "winRate": 0.49329,
+    "totalStaked": 17252900,
+    "netPnl": -217100,
+    "roi": -0.012583391777614198,
+    "endingBankroll": 782900,
+    "maxDrawdown": 234300,
+    "maxDrawdownPct": 0.2327175208581645,
+    "longestLossStreak": 15,
+    "longestWinStreak": 17,
+    "maxStake": 400,
+    "averageStake": 172.529,
+    "busted": false,
+    "bustRound": null
+  },
+  "comparison": {
+    "netPnlDelta": -82900,
+    "roiDelta": 0.0008366082223858016,
+    "maxDrawdownDelta": 85800,
+    "totalStakedDelta": 7252900
+  }
+}

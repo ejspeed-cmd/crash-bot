@@ -5,8 +5,86 @@
  *   - reset()                       — reset to initial state
  */
 
+/**
+ * Experimental capped-recovery strategy.
+ *
+ * On a loss the stake is multiplied by `multiplier`, but after
+ * `maxConsecutiveLosses` losses in a row the progression resets to the base
+ * stake. This caps how far one losing run can escalate the stake; it does not
+ * change the underlying game's expected value or guarantee a profit.
+ */
+export class CappedRecoveryStrategy {
+  constructor({
+    baseBet,
+    multiplier = 2,
+    maxBet = 50000,
+    maxConsecutiveLosses = 3,
+  }) {
+    if (!Number.isFinite(baseBet) || baseBet <= 0) {
+      throw new Error('baseBet must be a positive number');
+    }
+    if (!Number.isFinite(multiplier) || multiplier < 1) {
+      throw new Error('multiplier must be at least 1');
+    }
+    if (!Number.isFinite(maxBet) || maxBet <= 0) {
+      throw new Error('maxBet must be a positive number');
+    }
+    if (!Number.isInteger(maxConsecutiveLosses) || maxConsecutiveLosses < 1) {
+      throw new Error('maxConsecutiveLosses must be a positive integer');
+    }
+
+    this.baseBet             = baseBet;
+    this.multiplier          = multiplier;
+    this.maxBet              = maxBet;
+    this.maxConsecutiveLosses = maxConsecutiveLosses;
+
+    this.reset();
+  }
+
+  _clamp(n) {
+    return Math.min(Math.max(n, 10), this.maxBet);
+  }
+
+  reset() {
+    this.currentBet       = this._clamp(this.baseBet);
+    this.consecutiveLosses = 0;
+  }
+
+  computeBet() {
+    return this.currentBet;
+  }
+
+  nextBet(won) {
+    if (won) {
+      this.consecutiveLosses = 0;
+      this.currentBet        = this._clamp(this.baseBet);
+    } else {
+      this.consecutiveLosses += 1;
+
+      if (this.consecutiveLosses >= this.maxConsecutiveLosses) {
+        // Losing-run limit reached: stop escalating and start over at base.
+        this.consecutiveLosses = 0;
+        this.currentBet        = this._clamp(this.baseBet);
+      } else {
+        this.currentBet = this._clamp(this.currentBet * this.multiplier);
+      }
+    }
+
+    return this.currentBet;
+  }
+}
+
 export function createStrategy(config) {
   const { type, baseBet, multiplier = 2, maxBet = 50000, labList = [1,2,3,4] } = config;
+
+  if (type === 'capped-recovery') {
+    return new CappedRecoveryStrategy({
+      baseBet,
+      multiplier,
+      maxBet,
+      maxConsecutiveLosses: config.maxConsecutiveLosses,
+    });
+  }
 
   let currentBet = baseBet;
   let fibSeq     = [1, 1];

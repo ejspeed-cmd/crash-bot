@@ -13,6 +13,8 @@ const {
   QB_INTERVAL_MINUTES = '5',
   MULTIPLIER          = '2',
   MAX_BET             = '50000',
+  MAX_CONSECUTIVE_LOSSES = '3',
+  ZERO_STAKE_ONLY     = 'false',
   PORT                = '3000',
   TELEGRAM_BOT_TOKEN,
   TELEGRAM_CHAT_ID,
@@ -33,6 +35,8 @@ const bot = new BotController({
   intervalMinutes:  QB_INTERVAL_MINUTES,
   multiplier:       MULTIPLIER,
   maxBet:           MAX_BET,
+  maxConsecutiveLosses: MAX_CONSECUTIVE_LOSSES,
+  zeroStakeOnly:    ZERO_STAKE_ONLY === 'true' || ZERO_STAKE_ONLY === '1',
 });
 
 http.createServer((req, res) => {

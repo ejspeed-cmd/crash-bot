@@ -1,0 +1,35 @@
+
+> crash-bot@1.0.0 test
+> node --test test/*.test.js
+
+✔ crash-point generation is deterministic and stays at or above 1x (3.390076ms)
+✔ flat simulation reports wins, losses, stake, PnL and drawdown correctly (0.39043ms)
+✔ capped-recovery stops escalating after its consecutive-loss limit (0.294799ms)
+✔ simulation stops before a bet it cannot cover and marks the bust (0.197223ms)
+✔ evaluation uses one fixed dataset for both baseline and strategy (1.737196ms)
+✔ capped-recovery starts at the base bet and resets after a winning round (0.83616ms)
+✔ capped-recovery escalates on losses and resets when the loss-run cap is reached (0.159532ms)
+✔ capped-recovery never exceeds maxBet (1.007155ms)
+✔ capped-recovery reset clears progression state (0.173028ms)
+✔ capped-recovery rejects invalid configuration (0.554277ms)
+✔ createStrategy wires capped-recovery into the shared strategy interface (0.174773ms)
+[2026-12-04T13:52:14.673Z] [ws] ZERO_STAKE_ONLY — blocked live bet of 100 NGNFIAT; no frame sent
+[2026-12-04T13:52:14.675Z] [ws] ZERO_STAKE_ONLY — blocked live bet of 0 NGNFIAT; no frame sent
+[2026-12-04T13:52:14.675Z] [ws] Bet placed: 100 NGNFIAT @ 2x
+[2026-12-04T13:52:14.676Z] [bot] ZERO_STAKE_ONLY — bet blocked
+[2026-12-04T13:52:14.676Z] [balance] _placeBalanceBet called — betThisWindow=undefined windowReady=undefined phase=undefined
+[2026-12-04T13:52:14.676Z] [balance] ZERO_STAKE_ONLY — bet blocked
+✔ zero-stake socket mode refuses a positive live bet and sends no frame (1.727402ms)
+✔ zero-stake socket mode also refuses a zero-amount placement attempt (0.25438ms)
+✔ normal socket mode still sends a bet when not in zero-stake mode (0.560146ms)
+✔ BotController blocks strategy placement before it reaches the socket in zero-stake mode (0.695092ms)
+✔ BotController accepts string zero-stake configuration without weakening the guard (0.219077ms)
+✔ simulation module has no auth, socket, HTTP, or fetch path (13.174961ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 227.569782

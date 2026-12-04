@@ -29,13 +29,17 @@ export class BotController {
     this.roundsPlayed  = 0;
     this.sessionPnl    = 0;
     this.history       = []; // last 20 rounds { won, amount, gameId, rate }
+    this.zeroStakeOnly = config.zeroStakeOnly === true
+      || config.zeroStakeOnly === 'true'
+      || config.zeroStakeOnly === '1';
 
     // Strategy params (defaults, overridable via /strategy command)
     this._stratConfig = {
-      type:       config.strategy ?? 'quarter-balance',
-      baseBet:    parseFloat(config.baseBet ?? '100'),
-      multiplier: parseFloat(config.multiplier ?? '2'),
-      maxBet:     parseFloat(config.maxBet ?? '50000'),
+      type:                 config.strategy ?? 'quarter-balance',
+      baseBet:              parseFloat(config.baseBet ?? '100'),
+      multiplier:           parseFloat(config.multiplier ?? '2'),
+      maxBet:               parseFloat(config.maxBet ?? '50000'),
+      maxConsecutiveLosses: parseInt(config.maxConsecutiveLosses ?? '3', 10),
     };
 
     // Notify callbacks (set by index.js)
@@ -83,6 +87,10 @@ export class BotController {
 
     // Periodic cookie health check every 30 minutes
     this._startCookieWatcher();
+
+    if (this.zeroStakeOnly) {
+      log('[bot] ZERO_STAKE_ONLY enabled — live bets are blocked; use `npm run simulate` for strategy evaluation');
+    }
 
     log('[bot] Started');
   }
@@ -141,10 +149,11 @@ export class BotController {
     } else {
       this.balanceStrat = null;
       this.genStrat = createStrategy({
-        type:       c.type,
-        baseBet:    c.baseBet,
-        multiplier: c.multiplier,
-        maxBet:     c.maxBet,
+        type:                 c.type,
+        baseBet:              c.baseBet,
+        multiplier:           c.multiplier,
+        maxBet:               c.maxBet,
+        maxConsecutiveLosses: c.maxConsecutiveLosses,
       });
     }
 
@@ -154,7 +163,8 @@ export class BotController {
 
   _buildSocket() {
     return new CrashSocket({
-      cookie: this.cookie,
+      cookie:         this.cookie,
+      zeroStakeOnly: this.zeroStakeOnly,
 
       onRoundState: ({ gameId }) => {
         const wr = this.balanceStrat?.windowReady;
@@ -233,6 +243,7 @@ export class BotController {
 
   _placeBalanceBet() {
     log(`[balance] _placeBalanceBet called — betThisWindow=${this.balanceStrat?.betThisWindow} windowReady=${this.balanceStrat?.windowReady} phase=${this.socket?.phase}`);
+    if (this.zeroStakeOnly) { log('[balance] ZERO_STAKE_ONLY — bet blocked'); return; }
     if (!this.balanceStrat || this.balanceStrat.betThisWindow) return;
     const amount = this.balanceStrat.computeBet();
     if (amount <= 0) { log('[balance] balance too low — skipping'); return; }
@@ -247,8 +258,14 @@ export class BotController {
   }
 
   _placeGenBet() {
+    if (this.zeroStakeOnly) { log('[bot] ZERO_STAKE_ONLY — bet blocked'); return; }
     if (!this.genStrat) return;
-    const amount = this.lastBetAmount || this._stratConfig.baseBet;
+
+    const amount = this.lastBetAmount > 0
+      ? this.lastBetAmount
+      : (this.genStrat.computeBet?.() ?? this._stratConfig.baseBet);
+    if (!(amount > 0)) { log('[bot] Strategy returned no stake — skipping round'); return; }
+
     const placed = this.socket.placeBet({ amount, cashOutMultiplier: this.cashOutAt });
     if (placed) {
       this.lastBetAmount    = amount;
