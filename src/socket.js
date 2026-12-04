@@ -13,6 +13,7 @@ import WebSocket from 'ws';
 import { buildTwiceBet, buildSubscribe, parseFrame, decodeProto } from './proto.js';
 import { getWsToken } from './auth.js';
 import { log } from './notify.js';
+import { assertLiveBettingEnabled } from './safety.js';
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36';
 
@@ -21,8 +22,9 @@ const BASE_DELAY    = 2000;
 const MAX_DELAY     = 30000;
 
 export class CrashSocket {
-  constructor({ cookie, onRoundState, onRoundStart, onRoundEnd, onBetConfirmed, onProgress }) {
+  constructor({ cookie, allowLiveBets = false, onRoundState, onRoundStart, onRoundEnd, onBetConfirmed, onProgress }) {
     this.cookie         = cookie;
+    this.allowLiveBets  = allowLiveBets === true;
     this.onRoundState   = onRoundState;
     this.onRoundStart   = onRoundStart;
     this.onRoundEnd     = onRoundEnd;
@@ -218,6 +220,7 @@ export class CrashSocket {
   }
 
   placeBet({ amount, currency = 'NGNFIAT', cashOutMultiplier = 2.0 }) {
+    assertLiveBettingEnabled({ mode: this.allowLiveBets ? 'live' : 'disabled', allowLiveBets: this.allowLiveBets });
     if (this.ws?.readyState !== WebSocket.OPEN) {
       log('[ws] Cannot place bet — not connected');
       return false;
