@@ -13,6 +13,8 @@ const {
   QB_INTERVAL_MINUTES = '5',
   MULTIPLIER          = '2',
   MAX_BET             = '50000',
+  BOT_MODE            = 'disabled',
+  ALLOW_LIVE_BETS     = 'false',
   PORT                = '3000',
   TELEGRAM_BOT_TOKEN,
   TELEGRAM_CHAT_ID,
@@ -33,6 +35,8 @@ const bot = new BotController({
   intervalMinutes:  QB_INTERVAL_MINUTES,
   multiplier:       MULTIPLIER,
   maxBet:           MAX_BET,
+  mode:             BOT_MODE,
+  allowLiveBets:    ALLOW_LIVE_BETS === 'true',
 });
 
 http.createServer((req, res) => {
@@ -89,11 +93,8 @@ if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
 } else {
   log('[tg] No Telegram config — running headless. Set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID to enable control.');
 
-  // Auto-start if no Telegram control
-  bot.start().catch(err => {
-    log(`[bot] Start error: ${err.message}`);
-    process.exit(1);
-  });
+  // Never auto-start the betting engine in headless mode.
+  log('[tg] Headless mode: bot remains stopped; live betting is never auto-started.');
 }
 
 // ── Graceful shutdown ─────────────────────────────────────────────────────────
