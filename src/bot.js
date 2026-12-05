@@ -213,17 +213,19 @@ export class BotController {
 
         // Run agent on every round
         if (this.allHistory.length >= 10) {
-          const { action, betSize } = this.agent.act(this.allHistory);
-          const result = this.agent.learn(rate, this.allHistory);
-          log(`[AI] action=${action} vbet=${betSize.toFixed(2)} reward=${result.reward} vbal=${result.balance.toFixed(2)}`);
+          try {
+            const { action, betSize } = this.agent.act(this.allHistory);
+            const result = this.agent.learn(rate, this.allHistory);
+            log(`[AI] action=${action} vbet=${betSize.toFixed(2)} reward=${result.reward.toFixed(3)} vbal=${result.balance.toFixed(2)}`);
 
-          // Save Q-table every 200 rounds
-          this._agentSaveCounter++;
-          if (this._agentSaveCounter % 200 === 0) this.agent.save();
+            this._agentSaveCounter++;
+            if (this._agentSaveCounter % 200 === 0) this.agent.save();
 
-          // Fire milestone callback (Telegram notified selectively)
-          if (result.milestone || result.ruined) {
-            this.onMilestone?.({ ...result, gameId });
+            if (result.milestone || result.ruined) {
+              this.onMilestone?.({ ...result, gameId });
+            }
+          } catch (err) {
+            log(`[AI] error: ${err.message}`);
           }
         }
 
