@@ -18,6 +18,8 @@
  *   /help           — command list
  */
 
+import { stats } from './collector.js';
+
 const BASE = (token) => `https://api.telegram.org/bot${token}`;
 
 export class TelegramController {
@@ -252,6 +254,8 @@ export class TelegramController {
       lines.push(`<b>Win streak:</b> ${this.bot.balanceStrat.consecWins}`);
       lines.push(`<b>Next bet:</b> NGN ${fmt(this.bot.balanceStrat.computeBet())}`);
     }
+    const s = stats();
+    lines.push(`\n<b>Collector:</b> ${s.rounds.toLocaleString()} rounds · ${s.size}`);
     await this.send(lines.join('\n'));
   }
 

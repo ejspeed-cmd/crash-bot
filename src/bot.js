@@ -9,6 +9,7 @@ import { loadCookies, getBalance, validateCookies } from './auth.js';
 import { CrashSocket }                         from './socket.js';
 import { createStrategy, FifthBalanceStrategy, QuarterBalanceStrategy } from './strategy.js';
 import { log }                                 from './notify.js';
+import { recordRound, stats }                  from './collector.js';
 
 export class BotController {
   constructor(config) {
@@ -180,7 +181,8 @@ export class BotController {
         log(`[round] Flying — gameId=${gameId}`);
       },
 
-      onRoundEnd: async ({ gameId, rate }) => {
+      onRoundEnd: async ({ gameId, rate, endTs, duration }) => {
+        recordRound({ gameId, rate, endTs: endTs ?? Date.now(), duration });
         log(`[round] Ended — gameId=${gameId} rate=${rate}x`);
 
         if (!this.pendingBet) return;

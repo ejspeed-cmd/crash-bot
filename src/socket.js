@@ -154,6 +154,7 @@ export class CrashSocket {
         }
         this.roundPhase    = 'flying';
         this.currentGameId = gameId;
+        this.roundStartTs  = Date.now();
         log(`[ws] st gameId=${gameId}`);
         this.onRoundStart?.({ gameId });
         return;
@@ -164,9 +165,11 @@ export class CrashSocket {
         const fields = decodeProto(proto);
         const gameId = fields[1] ?? 0;
         const rate   = (fields[6] ?? 0) / 100; // final multiplier
+        const endTs    = Date.now();
+        const duration = this.roundStartTs ? endTs - this.roundStartTs : null;
         this.roundPhase = 'ended';
         log(`[ws] 'ed' gameId=${gameId} rate=${rate}x`);
-        this.onRoundEnd?.({ gameId, rate });
+        this.onRoundEnd?.({ gameId, rate, endTs, duration });
         return;
       }
 

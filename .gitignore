@@ -4,3 +4,4 @@ session.json
 *.log
 wr_utils.wasm
 test_*
+data/
