@@ -10,6 +10,7 @@ import { CrashSocket }                         from './socket.js';
 import { createStrategy, FifthBalanceStrategy, QuarterBalanceStrategy } from './strategy.js';
 import { log }                                 from './notify.js';
 import { recordRound, stats }                  from './collector.js';
+import { CrashAgent }                          from './ai/agent.js';
 
 export class BotController {
   constructor(config) {
@@ -29,7 +30,13 @@ export class BotController {
     this.lastBetAmount = 0;
     this.roundsPlayed  = 0;
     this.sessionPnl    = 0;
-    this.history       = []; // last 20 rounds { won, amount, gameId, rate }
+    this.history       = []; // last 20 bet rounds { won, amount, gameId, rate }
+    this.allHistory    = []; // last 50 rounds regardless of bet — used by AI agent
+
+    // RL agent (virtual betting, no real money)
+    this.agent = new CrashAgent({ startingBalance: 1000 });
+    this.agent.load();
+    this._agentSaveCounter = 0;
 
     // Strategy params (defaults, overridable via /strategy command)
     this._stratConfig = {
@@ -40,7 +47,8 @@ export class BotController {
     };
 
     // Notify callbacks (set by index.js)
-    this.onResult = null;
+    this.onResult    = null;
+    this.onMilestone = null; // ({ milestone, balance, streakCount, ruined })
   }
 
   // ── Public API ──────────────────────────────────────────────────────────────
@@ -105,6 +113,7 @@ export class BotController {
     this.running = false;
     this.balanceStrat?.stop();
     clearInterval(this._cookieWatcher);
+    this.agent.save();
     log('[bot] Stopped (socket stays connected)');
   }
 
@@ -197,6 +206,26 @@ export class BotController {
       onRoundEnd: async ({ gameId, rate, endTs, duration }) => {
         recordRound({ gameId, rate, endTs: endTs ?? Date.now(), duration });
         log(`[round] Ended — gameId=${gameId} rate=${rate}x`);
+
+        // Maintain full history for agent (all rounds, not just bet rounds)
+        this.allHistory.unshift({ gameId, rate });
+        if (this.allHistory.length > 50) this.allHistory.pop();
+
+        // Run agent on every round
+        if (this.allHistory.length >= 10) {
+          const { action, betSize } = this.agent.act(this.allHistory);
+          const result = this.agent.learn(rate, this.allHistory);
+          log(`[AI] action=${action} vbet=${betSize.toFixed(2)} reward=${result.reward} vbal=${result.balance.toFixed(2)}`);
+
+          // Save Q-table every 200 rounds
+          this._agentSaveCounter++;
+          if (this._agentSaveCounter % 200 === 0) this.agent.save();
+
+          // Fire milestone callback (Telegram notified selectively)
+          if (result.milestone || result.ruined) {
+            this.onMilestone?.({ ...result, gameId });
+          }
+        }
 
         if (!this.pendingBet) return;
 

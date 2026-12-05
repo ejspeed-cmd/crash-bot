@@ -15,6 +15,7 @@
  *                          /strategy martingale 100 2 5000
  *   /cashout <mult> — change auto cash-out multiplier
  *   /history        — last 5 rounds
+ *   /ai             — virtual RL agent status
  *   /help           — command list
  */
 
@@ -199,6 +200,9 @@ export class TelegramController {
       case '/h':
         return this._cmdHistory();
 
+      case '/ai':
+        return this._cmdAi();
+
       case '/help':
       case '/?':
         return this._cmdHelp();
@@ -347,6 +351,30 @@ export class TelegramController {
     }
   }
 
+  async _cmdAi() {
+    const s = this.bot.agent.summary();
+    const bar = (pct) => {
+      const filled = Math.round(pct / 10);
+      return '█'.repeat(filled) + '░'.repeat(10 - filled);
+    };
+    const lines = [
+      `🤖 <b>AI Agent Status</b>`,
+      ``,
+      `<b>Virtual balance:</b> NGN ${fmt(s.balance)} <i>(started NGN ${fmt(s.startBalance)})</i>`,
+      `<b>Ratio:</b> ${s.ratio}× · <b>Peak:</b> NGN ${fmt(s.maxBalance)}`,
+      `<b>Rounds observed:</b> ${s.roundsPlayed.toLocaleString()}`,
+      ``,
+      `<b>Learning progress:</b>`,
+      `Exploit ${bar(parseFloat(s.exploitPct))} ${s.exploitPct}%`,
+      `<i>(100% = fully exploiting learned policy)</i>`,
+      `<b>States discovered:</b> ${s.stateCount}`,
+      ``,
+      `<b>Milestones hit:</b> ${s.milestonesHit} · <b>Streak:</b> ${s.streakCount}`,
+      `<b>Last milestone:</b> ${s.lastMilestone}`,
+    ];
+    await this.send(lines.join('\n'));
+  }
+
   async _cmdSetCookies(args, fullText) {
     await this.send(
       `📎 <b>Send your cookies.json file</b>\n\n` +
@@ -373,6 +401,8 @@ export class TelegramController {
       `<b>Strategy</b>\n` +
       `/strategy &lt;name&gt; [params] — switch strategy\n` +
       `/cashout &lt;mult&gt; — change cash-out target\n\n` +
+      `<b>AI</b>\n` +
+      `/ai — virtual agent status &amp; learning progress\n\n` +
       `<b>Strategies:</b>\nquarter-balance, fifth-balance, fixed,\nmartingale, anti-martingale, fibonacci, labouchere`
     );
   }

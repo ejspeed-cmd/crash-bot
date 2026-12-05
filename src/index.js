@@ -80,6 +80,26 @@ if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
     );
   };
 
+  bot.onMilestone = async ({ milestone, balance, ruined, streakCount }) => {
+    if (ruined) {
+      await tg.send(
+        `🤖 <b>AI: Virtual balance wiped</b>\n\n` +
+        `The agent lost its virtual balance and is resetting.\n` +
+        `This is part of training — it will rebuild.\n` +
+        `Send /ai to see learning progress.`
+      );
+      return;
+    }
+    const streak = streakCount >= 3
+      ? `\n🔥 <b>${streakCount} milestones in a row!</b>`
+      : '';
+    await tg.send(
+      `🤖 <b>AI hit ${milestone}× target</b>${streak}\n\n` +
+      `Virtual balance: <b>NGN ${Number(balance).toLocaleString('en-NG', { minimumFractionDigits: 2 })}</b>\n` +
+      `Send /ai for full agent status.`
+    );
+  };
+
   tg.startPolling();
   log('[tg] Telegram controller active — send /help to get started');
 
