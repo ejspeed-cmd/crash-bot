@@ -1,5 +1,7 @@
 import fs   from 'fs';
+import fs   from 'fs';
 import path from 'path';
+import { log } from '../notify.js';
 
 const QTABLE_FILE = path.resolve('./data/qtable.json');
 
@@ -139,8 +141,12 @@ export class CrashAgent {
     // Ruin — below 10% of start
     const ruined = this.balance < this.startBalance * 0.10;
     if (ruined) {
-      reward        -= 20;
-      this.streakCount = 0;
+      reward           -= 20;
+      this.streakCount  = 0;
+      // Reset virtual balance so the agent can keep training
+      this.balance      = this.startBalance;
+      this._skipStreak  = 0;
+      log('[AI] Virtual balance wiped — resetting to start');
     }
 
     // ── Q-update ─────────────────────────────────────────────────────────────
