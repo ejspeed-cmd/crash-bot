@@ -45,6 +45,16 @@ export class BotController {
 
   // ── Public API ──────────────────────────────────────────────────────────────
 
+  async autoConnect() {
+    if (this.socket) return;
+    // Connect without credentials — /test/ works unauthenticated.
+    // Enough to receive pr/st/ed events and collect round data.
+    // Cookie is injected later when start() is called.
+    this.socket = this._buildSocket(null);
+    this.socket.connect();
+    log('[bot] Socket connected (no auth) — collecting data');
+  }
+
   async start() {
     if (this.running) throw new Error('Already running');
 
@@ -71,8 +81,11 @@ export class BotController {
     this.sessionPnl    = 0;
     this.running       = true;
 
-    // Connect socket if needed
-    if (!this.socket) {
+    // If the socket exists but was connected without a cookie (data-only mode),
+    // inject the cookie now so placeBet will work. No reconnect needed.
+    if (this.socket) {
+      this.socket.cookie = this.cookie;
+    } else {
       this.socket = this._buildSocket();
       this.socket.connect();
     }
@@ -153,9 +166,9 @@ export class BotController {
     log(`[bot] Strategy: ${c.type}`);
   }
 
-  _buildSocket() {
+  _buildSocket(cookie = this.cookie) {
     return new CrashSocket({
-      cookie: this.cookie,
+      cookie,
 
       onRoundState: ({ gameId }) => {
         const wr = this.balanceStrat?.windowReady;

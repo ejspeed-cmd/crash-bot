@@ -35,6 +35,9 @@ const bot = new BotController({
   maxBet:           MAX_BET,
 });
 
+// Connect socket immediately so data collection starts on boot
+bot.autoConnect().catch(() => {});
+
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end(

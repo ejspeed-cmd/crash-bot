@@ -40,7 +40,6 @@ export class CrashSocket {
   }
 
   async connect() {
-    // Fresh token pair on every connection attempt — tokens are single-use
     let p, t;
     try {
       const tokens = await getWsToken(this.cookie);
@@ -60,7 +59,7 @@ export class CrashSocket {
       headers: {
         'Origin':     'https://bc.game',
         'User-Agent': UA,
-        'Cookie':     this.cookie,
+        ...(this.cookie ? { 'Cookie': this.cookie } : {}),
       },
     });
 
@@ -221,6 +220,10 @@ export class CrashSocket {
   }
 
   placeBet({ amount, currency = 'NGNFIAT', cashOutMultiplier = 2.0 }) {
+    if (!this.cookie) {
+      log('[ws] Cannot place bet — no credentials');
+      return false;
+    }
     if (this.ws?.readyState !== WebSocket.OPEN) {
       log('[ws] Cannot place bet — not connected');
       return false;
