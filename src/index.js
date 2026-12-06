@@ -80,13 +80,13 @@ if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
     );
   };
 
-  bot.onMilestone = async ({ milestone, balance, ruined, streakCount }) => {
+  bot.onMilestone = async ({ milestone, balance, ruined, streakCount, episode, bankruptcies }) => {
     if (ruined) {
       await tg.send(
-        `🤖 <b>AI: Virtual balance wiped</b>\n\n` +
-        `The agent lost its virtual balance and is resetting.\n` +
-        `This is part of training — it will rebuild.\n` +
-        `Send /ai to see learning progress.`
+        `🤖 <b>AI: Episode ${episode - 1} ruined</b>\n\n` +
+        `Bankruptcy #${bankruptcies} — the virtual bankroll dropped below 10%.\n` +
+        `A new episode has started with a fresh NGN 1,000 stake.\n` +
+        `Send /ai for full agent status.`
       );
       return;
     }
@@ -95,7 +95,7 @@ if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
       : '';
     await tg.send(
       `🤖 <b>AI hit ${milestone}× target</b>${streak}\n\n` +
-      `Virtual balance: <b>NGN ${Number(balance).toLocaleString('en-NG', { minimumFractionDigits: 2 })}</b>\n` +
+      `Episode ${episode} · Virtual balance: <b>NGN ${Number(balance).toLocaleString('en-NG', { minimumFractionDigits: 2 })}</b>\n` +
       `Send /ai for full agent status.`
     );
   };

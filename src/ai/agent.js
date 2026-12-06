@@ -14,7 +14,6 @@ const EPSILON_START = 1.0;
 const EPSILON_MIN   = 0.05;
 const EPSILON_DECAY = 0.9995;
 
-// Milestone targets as multiples of starting balance
 const MILESTONES = [2, 4, 8];
 
 export class CrashAgent {
@@ -24,17 +23,18 @@ export class CrashAgent {
     this.epsilon       = EPSILON_START;
     this.qtable        = {};
     this.roundsPlayed  = 0;
-    this.milestonesHit = [];   // e.g. [2, 4]
-    this.streakCount   = 0;    // consecutive milestones in a row
+    this.milestonesHit = [];
+    this.streakCount   = 0;
     this.maxBalance    = startingBalance;
     this.lastState     = null;
     this.lastAction    = null;
     this.lastBet       = 0;
-    this._skipStreak   = 0;    // consecutive skips — force bet after _maxSkips
-    this._maxSkips     = 8;    // never skip more than 8 in a row during training
+    this.bankruptcies  = 0;
+    this.episodes      = 1;
   }
 
   // ── State discretisation ────────────────────────────────────────────────────
+  // history must contain ONLY completed rounds — never the round being bet on
 
   _stateKey(history) {
     if (history.length < 10) return 'cold';
@@ -44,7 +44,6 @@ export class CrashAgent {
     const avg5    = last5.reduce((a, b) => a + b, 0) / last5.length;
     const low10   = rates.slice(0, 10).filter(r => r < 2).length;
 
-    // Streak of consecutive rounds below 2x ending at history[0]
     let streak = 0;
     for (const r of rates) {
       if (r < 2) streak++;
@@ -68,97 +67,86 @@ export class CrashAgent {
     return this.qtable[key];
   }
 
-  // ── Policy ──────────────────────────────────────────────────────────────────
+  // ── Action selection ─────────────────────────────────────────────────────────
+  // Called when the betting window opens (pr), BEFORE the round's result exists.
+  // history contains only completed rounds at this point.
 
   act(history) {
+    if (history.length < 10) {
+      this.lastAction = null;
+      return null;
+    }
+
     const state = this._stateKey(history);
     this.lastState = state;
 
     let action;
-    // Force a bet if we've been skipping too long — ensures betting Q-values
-    // get updated and the agent doesn't converge on "always skip"
-    const forceBet = this._skipStreak >= this._maxSkips;
-
-    if (!forceBet && Math.random() < this.epsilon) {
+    if (Math.random() < this.epsilon) {
       action = ACTIONS[Math.floor(Math.random() * ACTIONS.length)];
-    } else if (forceBet) {
-      // Pick the best non-skip action the agent knows
-      const q       = this._getQ(state);
-      const betting = Object.entries(q).filter(([a]) => a !== 'skip');
-      action        = betting.sort((a, b) => b[1] - a[1])[0][0];
     } else {
       const q = this._getQ(state);
       action  = Object.entries(q).sort((a, b) => b[1] - a[1])[0][0];
     }
 
-    this._skipStreak = action === 'skip' ? this._skipStreak + 1 : 0;
-    this.lastAction  = action;
+    this.lastAction = action;
     this.lastBet     = BET_SIZES[action] * this.balance;
     return { action, betSize: this.lastBet };
   }
 
   // ── Learning ─────────────────────────────────────────────────────────────────
+  // Called when the round ends (ed). nextHistory is the post-round history
+  // INCLUDING the round just settled — used only for the next-state value.
 
   learn(rate, nextHistory) {
-    const won    = this.lastAction !== 'skip' && rate >= CASH_OUT;
-    const pnl    = this.lastAction === 'skip' ? 0 : won ? this.lastBet : -this.lastBet;
-    const before = this.balance;
+    if (!this.lastAction) return null;
+
+    const won = this.lastAction !== 'skip' && rate >= CASH_OUT;
+    const pnl  = this.lastAction === 'skip' ? 0 : won ? this.lastBet : -this.lastBet;
 
     this.balance    = Math.max(0, this.balance + pnl);
     this.maxBalance = Math.max(this.maxBalance, this.balance);
     this.roundsPlayed++;
 
-    // ── Reward ───────────────────────────────────────────────────────────────
-    let reward = 0;
+    // Reward = actual simulated net profit/loss, normalised to starting balance.
+    // Skip = 0. No milestone bonuses, no skip penalties, no multiplier bonuses.
+    const reward = pnl / this.startBalance;
 
-    if (this.lastAction === 'skip') {
-      // Penalise skipping proportional to what was missed
-      // Skipping a 10x round costs more than skipping a 1.1x
-      const missed = rate >= CASH_OUT ? Math.min(rate / CASH_OUT, 5) : 0;
-      reward = -0.1 - missed * 0.2;
-    } else if (won) {
-      // Reward proportional to multiplier — big wins matter more
-      reward = 1 + Math.min(rate / CASH_OUT, 5) * 0.3;
-    } else {
-      // Penalise loss proportional to bet size relative to balance
-      const betFraction = this.lastBet / Math.max(this.balance, 1);
-      reward = -1 - betFraction * 2;
-    }
-
-    // Milestone detection
-    const prevMultiple = Math.floor(before / this.startBalance);
+    // Milestone tracking — display/reporting only, NOT part of the reward
+    const prevMultiple = Math.floor((this.balance - pnl) / this.startBalance);
     const currMultiple = Math.floor(this.balance / this.startBalance);
     let milestone      = null;
 
     if (currMultiple > prevMultiple && MILESTONES.includes(currMultiple)) {
       this.streakCount++;
       milestone = currMultiple;
-      this.milestonesHit.push({ multiple: currMultiple, balance: this.balance, roundsPlayed: this.roundsPlayed });
-      reward += this.streakCount >= 3 ? 15 : 5;
+      this.milestonesHit.push({ multiple: currMultiple, balance: this.balance, roundsPlayed: this.roundsPlayed, episode: this.episodes });
     }
 
-    // Ruin — below 10% of start
-    const ruined = this.balance < this.startBalance * 0.10;
-    if (ruined) {
-      reward           -= 20;
+    // Ruin — explicit episode boundary, not a silent reset
+    let ruined = false;
+    if (this.balance < this.startBalance * 0.10) {
+      ruined            = true;
+      this.bankruptcies++;
+      this.episodes++;
       this.streakCount  = 0;
-      // Reset virtual balance so the agent can keep training
       this.balance      = this.startBalance;
-      this._skipStreak  = 0;
-      log('[AI] Virtual balance wiped — resetting to start');
+      this.maxBalance   = Math.max(this.maxBalance, 0);
+      log(`[AI] Episode ${this.episodes - 1} ruined (bankruptcy #${this.bankruptcies}) — starting episode ${this.episodes}`);
     }
 
-    // ── Q-update ─────────────────────────────────────────────────────────────
+    // Q-update
     const nextState = this._stateKey(nextHistory ?? []);
     const qNow      = this._getQ(this.lastState);
     const qNext     = this._getQ(nextState);
     const maxNext   = Math.max(...Object.values(qNext));
     qNow[this.lastAction] += ALPHA * (reward + GAMMA * maxNext - qNow[this.lastAction]);
 
-    // Decay exploration
     this.epsilon = Math.max(EPSILON_MIN, this.epsilon * EPSILON_DECAY);
 
-    return { won, pnl, reward, balance: this.balance, milestone, ruined, streakCount: this.streakCount };
+    const result = { won, pnl, reward, balance: this.balance, milestone, ruined, streakCount: this.streakCount, episode: this.episodes };
+
+    this.lastAction = null;  // consumed — don't learn twice off one action
+    return result;
   }
 
   // ── Persistence ──────────────────────────────────────────────────────────────
@@ -175,6 +163,8 @@ export class CrashAgent {
       roundsPlayed:  this.roundsPlayed,
       milestonesHit: this.milestonesHit,
       streakCount:   this.streakCount,
+      bankruptcies:  this.bankruptcies,
+      episodes:      this.episodes,
     }));
   }
 
@@ -190,7 +180,8 @@ export class CrashAgent {
       this.roundsPlayed  = data.roundsPlayed  ?? 0;
       this.milestonesHit = data.milestonesHit ?? [];
       this.streakCount   = data.streakCount   ?? 0;
-      this._skipStreak   = 0; // reset on load — always start fresh
+      this.bankruptcies  = data.bankruptcies  ?? 0;
+      this.episodes      = data.episodes      ?? 1;
       return true;
     } catch {
       return false;
@@ -200,10 +191,10 @@ export class CrashAgent {
   // ── Status summary ────────────────────────────────────────────────────────
 
   summary() {
-    const stateCount  = Object.keys(this.qtable).length;
-    const ratio       = (this.balance / this.startBalance).toFixed(2);
-    const pct         = ((1 - this.epsilon) * 100).toFixed(1);
-    const lastMile    = this.milestonesHit.at(-1);
+    const stateCount = Object.keys(this.qtable).length;
+    const ratio      = (this.balance / this.startBalance).toFixed(2);
+    const pct        = ((1 - this.epsilon) * 100).toFixed(1);
+    const lastMile   = this.milestonesHit.at(-1);
     return {
       balance:       this.balance,
       startBalance:  this.startBalance,
@@ -214,8 +205,10 @@ export class CrashAgent {
       exploitPct:    pct,
       stateCount,
       streakCount:   this.streakCount,
-      milestonesHit: this.milestonesHit.length,
+      milestonesHit:  this.milestonesHit.length,
       lastMilestone: lastMile ? `${lastMile.multiple}x at round ${lastMile.roundsPlayed}` : 'none',
+      episodes:      this.episodes,
+      bankruptcies:  this.bankruptcies,
     };
   }
 }

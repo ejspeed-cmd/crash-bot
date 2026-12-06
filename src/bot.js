@@ -186,6 +186,17 @@ export class BotController {
         this.pendingBet       = false;
         this.pendingBetGameId = 0;
 
+        // Agent picks its action for THIS round now, at betting-open time.
+        // allHistory contains only completed rounds — no look-ahead possible.
+        if (this.allHistory.length >= 10) {
+          try {
+            const pick = this.agent.act(this.allHistory);
+            if (pick) log(`[AI] picked ${pick.action} (virtual ${pick.betSize.toFixed(2)}) for gameId=${gameId}`);
+          } catch (err) {
+            log(`[AI] act error: ${err.message}`);
+          }
+        }
+
         if (!this.running) return;
 
         if (this.balanceStrat) {
@@ -207,16 +218,16 @@ export class BotController {
         recordRound({ gameId, rate, endTs: endTs ?? Date.now(), duration });
         log(`[round] Ended — gameId=${gameId} rate=${rate}x`);
 
-        // Maintain full history for agent (all rounds, not just bet rounds)
-        this.allHistory.unshift({ gameId, rate });
-        if (this.allHistory.length > 50) this.allHistory.pop();
+        // Settle the agent's pending action against this round's result.
+        // The action was chosen at pr time using only completed rounds.
+        try {
+          // Build the post-round history (including this round) for the
+          // next-state value in the Q-update
+          const nextHistory = [{ gameId, rate }, ...this.allHistory].slice(0, 50);
 
-        // Run agent on every round
-        if (this.allHistory.length >= 10) {
-          try {
-            const { action, betSize } = this.agent.act(this.allHistory);
-            const result = this.agent.learn(rate, this.allHistory);
-            log(`[AI] action=${action} vbet=${betSize.toFixed(2)} reward=${result.reward.toFixed(3)} vbal=${result.balance.toFixed(2)}`);
+          const result = this.agent.learn(rate, nextHistory);
+          if (result) {
+            log(`[AI] settled — pnl=${result.pnl.toFixed(2)} vbal=${result.balance.toFixed(2)} episode=${result.episode}`);
 
             this._agentSaveCounter++;
             if (this._agentSaveCounter % 200 === 0) this.agent.save();
@@ -224,10 +235,15 @@ export class BotController {
             if (result.milestone || result.ruined) {
               this.onMilestone?.({ ...result, gameId });
             }
-          } catch (err) {
-            log(`[AI] error: ${err.message}`);
           }
+        } catch (err) {
+          log(`[AI] learn error: ${err.message}`);
         }
+
+        // Only NOW does the completed round enter the history the agent
+        // sees when choosing its next action
+        this.allHistory.unshift({ gameId, rate });
+        if (this.allHistory.length > 50) this.allHistory.pop();
 
         if (!this.pendingBet) return;
 

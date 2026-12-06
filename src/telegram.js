@@ -360,6 +360,7 @@ export class TelegramController {
     const lines = [
       `🤖 <b>AI Agent Status</b>`,
       ``,
+      `<b>Episode:</b> ${s.episodes} · <b>Bankruptcies:</b> ${s.bankruptcies}`,
       `<b>Virtual balance:</b> NGN ${fmt(s.balance)} <i>(started NGN ${fmt(s.startBalance)})</i>`,
       `<b>Ratio:</b> ${s.ratio}× · <b>Peak:</b> NGN ${fmt(s.maxBalance)}`,
       `<b>Rounds observed:</b> ${s.roundsPlayed.toLocaleString()}`,
