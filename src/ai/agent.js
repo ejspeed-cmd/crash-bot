@@ -5,7 +5,7 @@ import { log } from '../notify.js';
 const QTABLE_FILE = path.resolve('./data/qtable.json');
 
 const ACTIONS    = ['skip', 'small', 'medium', 'large'];
-const BET_SIZES  = { skip: 0, small: 0.10, medium: 0.25, large: 0.50 };
+const BET_SIZES  = { skip: 0, small: 0.01, medium: 0.02, large: 0.05 };
 const CASH_OUT   = 2.0;
 
 const ALPHA         = 0.1;
@@ -151,10 +151,10 @@ export class CrashAgent {
 
   // ── Persistence ──────────────────────────────────────────────────────────────
 
-  save() {
-    const dir = path.dirname(QTABLE_FILE);
+  save(file = QTABLE_FILE) {
+    const dir = path.dirname(file);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(QTABLE_FILE, JSON.stringify({
+    fs.writeFileSync(file, JSON.stringify({
       qtable:        this.qtable,
       epsilon:       this.epsilon,
       balance:       this.balance,
